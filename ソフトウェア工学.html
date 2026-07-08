@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>PresenScore Pro - 最終修正版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f4f7f6; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .slide-card { border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 8px; }
+        #dataOutput { width: 100%; height: 150px; margin-top: 10px; display: block; }
+        button { background: #007bff; color: white; border: none; padding: 15px; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>プレゼン診断レポート</h2>
+    <input type="file" id="pptInput" accept=".pptx">
+    
+    <div id="reportArea" style="display:none;">
+        <h2 id="totalScore">総合評価: 0点</h2>
+        <div id="details"></div>
+        
+        <hr>
+        <h3>AI診断用データ (ここをコピーしてAIに貼ってください)</h3>
+        <textarea id="dataOutput"></textarea>
+        <button onclick="copyText()">テキストをコピーする</button>
+    </div>
+</div>
+
+<script>
+    document.getElementById('pptInput').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const zip = await JSZip.loadAsync(file);
+        const detailsDiv = document.getElementById('details');
+        detailsDiv.innerHTML = '';
+        
+        let totalScore = 0;
+        let slideCount = 0;
+        let aiFullContent = [];
+
+        const slideFiles = Object.keys(zip.files).filter(name => name.startsWith("ppt/slides/slide"));
+        
+        for (let path of slideFiles.sort()) {
+            slideCount++;
+            const xmlText = await zip.files[path].async("string");
+            const matches = xmlText.match(/<a:t>(.*?)<\/a:t>/g) || [];
+            const content = matches.map(m => m.replace(/<[^>]+>/g, '')).join(' ');
+            aiFullContent.push(`[Slide ${slideCount}]: ${content}`);
+            
+            const charCount = content.length;
+            const hasVisuals = xmlText.includes("<p:pic>") || xmlText.includes("<p:sp>");
+
+            let score = 100;
+            let comments = [];
+
+            if (charCount > 100) { score -= 30; comments.push("文字多すぎ：1スライド1メッセージに絞るべきです。"); }
+            if (!hasVisuals) { score -= 30; comments.push("図解不足：視覚的インパクトが弱いです。"); }
+            if (score === 100) comments.push("良好です！");
+
+            totalScore += score;
+            const div = document.createElement('div');
+            div.className = 'slide-card';
+            div.innerHTML = `<strong>Page ${slideCount} (${score}点)</strong><ul>${comments.map(c => `<li>${c}</li>`).join('')}</ul>`;
+            detailsDiv.appendChild(div);
+        }
+
+        document.getElementById('totalScore').innerText = `総合評価: ${Math.round(totalScore / slideCount)}点`;
+        document.getElementById('dataOutput').value = aiFullContent.join("\n");
+        document.getElementById('reportArea').style.display = 'block';
+    });
+
+    function copyText() {
+        const textarea = document.getElementById("dataOutput");
+        textarea.select();
+        try {
+            document.execCommand('copy');
+            alert("コピーしました！ChatGPTに貼り付けてください。");
+        } catch (err) {
+            alert("コピーに失敗しました。直接テキストエリアを全選択してコピーしてください。");
+        }
+    }
+</script>
+</body>
+</html>
